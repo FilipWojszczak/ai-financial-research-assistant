@@ -34,7 +34,7 @@ Decisions taken during the interview:
 | Rate limit | Daily per-user token budget, summed from `chat_turn` |
 | Thread API | Create, list, get with history, delete, send message (SSE) |
 | Vector index | HNSW (`vector_cosine_ops`) on `child_chunk.embedding` |
-| Eval | Synthetic fictional-company 10-K PDF + golden Q&A set, run as an `llm` test |
+| Eval | Only the model smoke test (`llm`). The golden Q&A set is deferred to [chat-golden-set-eval](chat-golden-set-eval.md) (to be written), over the real documents in the dev DB |
 | SQL logging | New `database_echo` setting; `core/db.py` stops hard-coding `echo=True` |
 | Account deletion | Handled by the prerequisite fix; chat data is deleted by the shared `delete_account` helper |
 
@@ -45,7 +45,9 @@ documents public, and this feature would make them searchable by everyone. After
 a deleted user's documents keep their `owner_id` and are unreachable by construction.
 
 Decided without asking (pushback welcome): a second concurrent message on the same
-thread gets `409`; a client disconnect cancels the run and the turn is not saved;
+thread gets `409`; a client disconnect cancels the run and nothing is added to the
+history (the partial per-turn state may be checkpointed and is reset by the next turn's
+`prepare`);
 history keeps only question/answer pairs (tool calls and results live in a per-turn
 scratchpad); `user_id` and thread filters are never tool arguments visible to the LLM.
 
@@ -57,6 +59,13 @@ scratchpad); `user_id` and thread filters are never tool arguments visible to th
   (0 of 3113 `entity` rows in the dev DB have one). A later spec must backfill them
   (~3k embedding calls for the current 10 documents) or match entities by name.
 - LLM reranking, LLM-extracted metadata filters, HyDE or multi-query expansion.
+- **Golden-set eval.** Moved to the follow-up spec
+  [chat-golden-set-eval](chat-golden-set-eval.md) (to be written), on its own branch.
+  The original plan here was a ~10-page fictional 10-K. It was dropped because a
+  ~15-parent corpus with no distractors makes hit@5 close to 100% regardless of
+  retrieval quality. The dev corpus has 10 documents and ~880 parents, with similar
+  NVDA 10-K/10-Q/8-K tables and several companies. The eval will run on that corpus as
+  a read-only script.
 - Any change to chunking (parent 2000/200, child 400/50), the embedding model or its
   768 dimensions, entity dedup or community detection. **No re-embedding.**
 - Vector indexes on `graph_community.embedding` (312 rows) or `entity.embedding`.
@@ -96,7 +105,7 @@ financial_assistant/
   core/tracing.py             # Langfuse client, callbacks, trace scopes (no-op when disabled)
   retrieval/{__init__,types,scope,fusion,chunks,communities,hybrid}.py
   agents/__init__.py
-  agents/chat/{__init__,state,context,models,prompts,tools,nodes,graph,runner,turns}.py
+  agents/chat/{__init__,state,context,models,prompts,tools,nodes,graph,runner,turns,history}.py
   models/chat.py              # ChatThread, ChatTurn, ChatTurnStatus
   schemas/chat.py             # request/response + SSE payload models
   api/routers/chat.py
@@ -126,8 +135,7 @@ As of 2026-10-14 on PyPI: `langgraph-checkpoint-postgres` 3.1.3, which requires
 is 4.18.0 (SDK v4, OpenTelemetry-based). Do this as its own first step: record
 `uv pip show langgraph langgraph-checkpoint langgraph-checkpoint-postgres langfuse`,
 then run the fast suite before writing feature code, so breakage from the checkpoint
-upgrade is isolated. `reportlab` is **not** added; the golden-PDF generator runs with
-`uv run --with reportlab`.
+upgrade is isolated.
 
 ### Settings (`core/config.py`, `.env.example`)
 
@@ -143,6 +151,7 @@ the existing ones.
 | `chat_grader_model` | `gemini-3.5-flash-lite` | temperature 0, lowest thinking level |
 | `chat_answer_model` | `gemini-3.6-flash` | |
 | `chat_answer_temperature` | `0.2` | generation, some variety in phrasing |
+| `chat_answer_thinking_level` | `low` | `minimal` \| `low` \| `medium` \| `high`. Added after the smoke test: at Gemini 3's default level, a 4-sentence answer used 730 thinking tokens. Those are billed as output and count against `chat_answer_max_output_tokens`. At `low` the same answer took 76 output tokens |
 | `chat_answer_max_output_tokens` | `1024` | caps output cost |
 | `chat_agent_timeout_seconds` | `30` | per agent/grader call, normal stall retries |
 | `chat_answer_timeout_seconds` | `90` | the answer call, `attempts=1` |
@@ -161,7 +170,7 @@ the existing ones.
 | `retrieval_max_parents` | `5` | per search call |
 | `retrieval_max_context_sources` | `10` | chunk sources across all searches of a turn passed to grade/answer |
 | `retrieval_community_k` | `3` | |
-| `retrieval_community_min_similarity` | `0.5` | `1 - cosine distance`; calibrate with the golden set |
+| `retrieval_community_min_similarity` | `0.5` | `1 - cosine distance`; calibrated by the golden-set eval (follow-up spec) |
 | `retrieval_hnsw_ef_search` | `100` | |
 | `database_echo` | `None` | `bool \| None`. `None` follows `environment == "development"`; an explicit value wins. `.env.example` ships `DATABASE_ECHO=false`, because with chat every question and query vector would otherwise be logged |
 
@@ -172,8 +181,9 @@ Retrieval-quality statement (required by `.claude/rules/llm-pipeline.md`):
 - **Expected impact:** RRF with k=60 favours chunks that rank well in both lists, and
   needs no score normalization between unbounded BM25 scores and cosine distances.
   Five parents of about 1.5k characters each keep the context near 2k tokens per search.
-- **How it's verified:** the golden-set hit@5 test (see Test plan) plus inspecting
-  retrieved sources in Langfuse traces.
+- **How it's verified:** the retrieval integration tests (see Test plan) and inspecting
+  retrieved sources in Langfuse traces. The quantitative check, hit@5 over a golden set,
+  comes with the follow-up eval spec.
 
 ### Shared embedding model (`ai/embeddings.py`)
 
@@ -703,7 +713,7 @@ moves to a small helper in `core/db.py` that both use.
   - Architecture: `retrieval/`, `agents/chat/`, the chat router, `core/tracing.py`,
     `ai/embeddings.py`.
   - Commands: `uv run python -m financial_assistant.services.setup_checkpointer` after
-    `alembic upgrade head`, and the golden-set command.
+    `alembic upgrade head`.
   - Replace the "Not implemented yet" line.
 - **`.claude/rules/llm-pipeline.md`:**
   - The embedding model now lives in `ai/embeddings.py`.
@@ -793,12 +803,13 @@ No re-embedding, no backfill and no existing data to migrate.
 | Grader | `gemini-3.5-flash-lite` | 1–2 | ~2.5k (round 1), ~4.5k (round 2) | ~50 |
 | Answer | `gemini-3.6-flash` | 1 | ~4.5k (1 round), ~6.5k (2 rounds) | ~400 (cap 1024) |
 
-**Prices** are per million tokens, from aggregators rather than Google (2026-10-14):
+**Prices** are per million tokens, Gemini Developer API standard tier, confirmed on
+Google's [pricing page](https://ai.google.dev/gemini-api/docs/pricing) and
+[3.6/3.5 release notes](https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.6) on
+2026-11-30:
 - flash-lite: $0.30 in / $2.50 out;
 - flash: $1.50 / $7.50 from 2027-01-01, with an introductory $0.75 / $3.75 until
   2026-12-31.
-
-Confirm both at <https://ai.google.dev/gemini-api/docs/pricing> before relying on them.
 
 **Per-turn estimate** (post-intro prices):
 - a typical one-round turn costs about $0.011 (lite about $0.0016 + flash about $0.0098);
@@ -823,15 +834,18 @@ unchanged.
 - an average ingestion produces about 150 or more (88 extraction calls, 31 summaries, 28
   embedding batches for the current corpus average, plus chain spans).
 
-Check the Langfuse Cloud plan's monthly quota.
+**Quota:** the Langfuse Cloud plan allows 50k units per month (traces, observations and
+scores). At the volumes above that covers about:
+- ~2,000 chat turns (~20–26 units each);
+- or ~300 document ingestions (~150+ each). Re-ingesting the current 10-document corpus
+  uses about 1.5k;
+- or ~70 golden-set eval runs (~700 units each, see the follow-up spec).
 
-**Golden-set `llm` run:**
-- ingesting a ~10-page PDF (~15 extraction calls, ~5 summaries, ~6 embedding batches)
-  costs about $0.03;
-- 12 chat turns cost about $0.20;
-- the smoke test costs about $0.01.
+That is enough for development without sampling. If usage gets close to the limit, add
+a sample rate setting.
 
-That is under $0.30 per run, and it never runs in CI.
+**`llm` smoke test:** about $0.01 per run, and it never runs in CI. The golden-set eval
+estimates its own cost in the follow-up spec.
 
 ## Edge cases
 
@@ -925,7 +939,7 @@ Implement in phases, each ending with format, lint, type check and fast tests gr
 4. **Retrieval:** `retrieval/`.
 5. **Agent:** `agents/chat/` (state, nodes, graph, runner, turns).
 6. **API and lifespan.**
-7. **`llm` tests and docs.**
+7. **`llm` smoke test and docs.** The golden set is deferred (see Non-goals).
 
 Per the testing rules, nodes are tested as plain functions before the compiled graph.
 
@@ -1033,8 +1047,7 @@ flow. Upload a PDF, let the worker ingest it with fake models, then send one mes
 the API with fake chat models but **real** retrieval over the `private_database` schema.
 Assert that a `sources` event references the uploaded document.
 
-**LLM** (`tests/llm/…`, `RUN_LLM_TESTS=1`, never in CI). Add `tests/llm/conftest.py`
-importing `migrated_database` and `private_database`.
+**LLM** (`tests/llm/…`, `RUN_LLM_TESTS=1`, never in CI):
 
 - `agents/chat/test_models_smoke.py`:
   - the three model IDs respond;
@@ -1044,24 +1057,9 @@ importing `migrated_database` and `private_database`.
     the partial-JSON streaming assumption early, in phase 2);
   - `usage_metadata` is present, including thinking tokens;
   - the allowed `thinking_level` values are confirmed.
-- `agents/chat/test_golden_set.py`:
-  - **Fixture:** `tests/llm/fixtures/northwind/generate_report.py` (run with
-    `uv run --with reportlab python …`) generates `northwind_10k.pdf`, about 10 pages of
-    a fictional company's 10-K with known figures, segments, executives and risks. The
-    PDF is committed. `golden_set.json` holds about 12 questions, each with an expected
-    fact and an expected source substring. It includes 2 comparison or multi-hop
-    questions and 2 unanswerable ones.
-  - **Run:** ingest with the real pipeline (storage path redirected as in the e2e
-    flow), then run each question through the real graph with an `InMemorySaver`.
-  - **Assertions:**
-    - retrieval hit@5 (the expected substring appears in a cited or retrieved source) is
-      at least 0.8;
-    - at least 8 of 10 answerable questions contain the expected figure and cite a
-      source containing it;
-    - both unanswerable questions say the information was not found.
 
-  Fictional facts can't come from model memory, so this measures grounding. Print the
-  per-question results to use them to calibrate `retrieval_community_min_similarity`.
+The golden-set eval (retrieval hit@5, answer grounding, unanswerable questions) is in
+the follow-up spec (see Non-goals).
 
 ## End-to-end verification steps
 
@@ -1101,8 +1099,9 @@ importing `migrated_database` and `private_database`.
    `document_ingestion` trace with session `document-<id>`, extraction, summary and
    embedding observations. Set `LANGFUSE_BASE_URL=https://invalid.example` and repeat a
    turn: it still succeeds, with no added latency beyond the warning logs.
-7. `RUN_LLM_TESTS=1 uv run pytest tests/llm -m llm -x -q -s` (smoke test, then golden
-   set). Record hit@5 and the answer score.
+7. `RUN_LLM_TESTS=1 uv run pytest tests/llm -m llm -x -q -s` (the smoke test). Record
+   the confirmed model IDs and `thinking_level` values, and whether the answer streams
+   partial dicts (Open question 2).
 8. Quality gates: `uv run ruff check --fix . && uv run ruff format .`,
    `uv run pyright`, `uv run pytest -m "not llm and not db" -x -q`,
    `uv run pytest -m integration -x -q` (with `RUN_RABBITMQ_TESTS=1`), and
@@ -1110,20 +1109,15 @@ importing `migrated_database` and `private_database`.
 
 ## Open questions
 
-1. **Model IDs and prices.** `gemini-3.5-flash-lite` and `gemini-3.6-flash` come from
-   the existing code and aggregator sites. The smoke test confirms the IDs; confirm the
-   prices on Google's pricing page. Sources disagree about Flash's intro vs.
-   post-intro rate.
-2. **Partial-JSON streaming of the structured answer** (`with_structured_output(dict
-   schema, method="json_schema").astream`) is an assumption, verified first by the smoke
-   test.
-   - If Gemini/LangChain yields only the final object: stream plain text with `[n]`
-     markers instead.
-   - The citations would then be taken from those markers and checked against the
-     known refs.
-   - That is a deliberate, documented exception to "structured output, no regex", and
-     needs your OK at that point.
-3. **`retrieval_community_min_similarity = 0.5`** is a guess; calibrate it from the
-   golden-set run.
-4. **Langfuse Cloud region (EU/US) and plan quota.** The default base URL is EU; set
-   `LANGFUSE_BASE_URL` if your project is in the US region.
+1. **Model IDs and prices: resolved.** The paid smoke test confirmed both model IDs
+   and the accepted `thinking_level` values (commit `6b15968`). The prices were checked
+   on Google's pages on 2026-11-30 and match External calls & cost.
+2. **Partial-JSON streaming of the structured answer: resolved.**
+   `with_structured_output(dict schema, method="json_schema").astream` yields growing
+   partial dicts. The smoke test confirmed it (commit `6b15968`), so the fallback to
+   plain text with `[n]` markers is not needed.
+3. **`retrieval_community_min_similarity = 0.5`** is a guess. Calibrating it is moved
+   to the golden-set eval spec.
+4. **Langfuse Cloud region: resolved.** The project is in the EU region, which matches
+   the default `langfuse_base_url`. The plan allows 50k units per month, enough for
+   development (see External calls & cost).

@@ -1,10 +1,10 @@
 from .base import Base
-from .checkpoint import CheckpointKind, IngestionCheckpoint
+from .chat import ChatThread, ChatTurn
+from .checkpoint import IngestionCheckpoint
 from .document import ChildChunk, Document, ParentChunk
 from .graph import (
     Entity,
     EntityRelationship,
-    EntityType,
     GraphCommunity,
     GraphCommunityMembership,
 )
@@ -13,13 +13,13 @@ from .user import User
 
 __all__ = [
     "Base",
-    "CheckpointKind",
+    "ChatThread",
+    "ChatTurn",
     "ChildChunk",
     "Document",
     "DocumentOutbox",
     "Entity",
     "EntityRelationship",
-    "EntityType",
     "GraphCommunity",
     "GraphCommunityMembership",
     "IngestionCheckpoint",

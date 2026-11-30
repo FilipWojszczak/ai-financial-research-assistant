@@ -5,7 +5,13 @@ import pytest
 # Any test that requests these (directly or through client/factories) hits Postgres.
 # outbox_db lives in tests/integration/core/test_outbox.py; add new module-level DB
 # fixtures here too.
-_DB_FIXTURES = {"migrated_database", "session", "private_database", "outbox_db"}
+_DB_FIXTURES = {
+    "migrated_database",
+    "session",
+    "private_database",
+    "outbox_db",
+    "langgraph_checkpointer",
+}
 
 
 def _redirect_to_test_database() -> None:
@@ -26,6 +32,15 @@ def _redirect_to_test_database() -> None:
     get_settings.cache_clear()
 
 
+def _disable_tracing() -> None:
+    # Tests never send traces, whatever keys .env holds: environment variables take
+    # precedence over .env in pydantic-settings, blank keys disable core/tracing.py,
+    # and subprocesses (Alembic, e2e workers) inherit them.
+    os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+    os.environ["LANGFUSE_SECRET_KEY"] = ""
+
+
+_disable_tracing()
 _redirect_to_test_database()
 
 

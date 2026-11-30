@@ -3,11 +3,12 @@ from functools import partial
 
 import networkx as nx
 from langchain_core.exceptions import OutputParserException
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..core.tracing import langchain_callbacks
 from ..models.checkpoint import CheckpointKind
 from ..models.graph import (
     Entity,
@@ -16,6 +17,7 @@ from ..models.graph import (
     GraphCommunityMembership,
 )
 from .checkpoints import AttemptCheckpoints, checkpoint_key
+from .embeddings import embeddings_model as _embeddings_model
 from .requests import ai_request, embed_texts
 
 logger = logging.getLogger(__name__)
@@ -23,9 +25,6 @@ logger = logging.getLogger(__name__)
 _SUMMARY_MODEL = "gemini-3.6-flash"
 _summary_llm = ChatGoogleGenerativeAI(
     model=_SUMMARY_MODEL, temperature=0, max_retries=1
-)
-_embeddings_model = GoogleGenerativeAIEmbeddings(
-    model="models/gemini-embedding-001", output_dimensionality=768
 )
 
 
@@ -86,7 +85,14 @@ async def _generate_community_summary(
 
     try:
         response: CommunitySummary = await ai_request(  # type: ignore[assignment]
-            partial(_structured_summarizer.ainvoke, prompt)
+            partial(
+                _structured_summarizer.ainvoke,
+                prompt,
+                config={
+                    "callbacks": langchain_callbacks(),
+                    "run_name": "community_summary",
+                },
+            )
         )
         title, summary = response.title.strip(), response.summary.strip()
     except OutputParserException:

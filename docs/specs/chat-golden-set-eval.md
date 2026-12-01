@@ -196,27 +196,58 @@ rewriting. The agent-level number is *context recall* below.
 
 ### Answer run (`answers.py`)
 
-Each question runs through the production graph:
+Each question runs through the production turn code, minus turn recording.
 
-- `build_chat_graph(create_chat_models(settings), checkpointer=InMemorySaver())`;
-- a `ChatContext` built the same way as `ChatTurnRunner._run` builds it (same scope,
-  `load_scope_documents`, `default_retriever`, `async_session_maker` from the read-only
-  engine), with a fresh `thread_id`/`turn_id` per question;
-- `stream_mode="custom"`.
+**Where the runner is split.** `ChatTurnRunner` already separates the two parts:
 
-No `ChatTurnRunner`, because it claims and finishes `chat_turn` rows, which would write
-to the dev DB.
+| Method | Does | Writes to the DB |
+| --- | --- | --- |
+| `stream` / `_run` | `turn` event, `trace_scope("chat_turn", tags=["chat"])`, turn deadline, `finish_turn`, error mapping | Yes (`chat_turn`) |
+| `_execute` / `_run_graph` | scope → `load_scope_documents` → `ChatContext` → `graph.astream` with the production config (callbacks, `recursion_limit`, `durability="exit"`, `stream_mode="custom"`) → `status`/`sources`/`token` events | No |
 
-To avoid copying the context-building code, the part of `_run` that builds the
-`RetrievalScope` from the thread filters and loads `scope_documents` is extracted into a
-function that both use *(proposal; the only change to `agents/chat/`)*. An empty scope
-can't happen for a valid golden set, because resolution has already checked the
-documents.
+`claim_turn` runs in the API, before the runner.
+
+**The only change to `agents/chat/`:** rename `_execute` to the public `execute`, with a
+docstring saying it runs one turn without recording it: no `chat_turn` writes, no
+tracing scope, no deadline, and `stream` adds those. No test references `_execute`.
+
+**Rejected alternatives:**
+- Copying the context construction and the `astream` call into the eval (~40 lines).
+  The eval would silently keep measuring an old configuration after a change to the
+  runner (e.g. `recursion_limit` or event mapping), and type checking wouldn't catch
+  it.
+- Extracting only the context builder. The eval would still have to copy the
+  `astream` part.
+
+**Usage in `answers.py`:**
+
+```python
+runner = ChatTurnRunner(
+    build_chat_graph(create_chat_models(settings), checkpointer=InMemorySaver()),
+    read_only_sessions, default_retriever(settings), settings,
+)
+queue: asyncio.Queue[ChatEvent | None] = asyncio.Queue()
+usage = UsageMetadataCallbackHandler()
+# A transient ChatThread, never added to a session: it only carries the filters.
+thread = ChatThread(id=uuid4(), document_ids=..., company_ticker=...)
+with trace_scope("chat_eval", session_id=f"eval-{run_id}", tags=["eval"], ...):
+    async with asyncio.timeout(settings.chat_turn_timeout_seconds):
+        answer = await runner.execute(
+            queue, usage, user_id=owner_id, thread=thread, turn_id=uuid4(), question=q
+        )
+```
+
+- Every question gets a fresh `thread_id` and `turn_id`, so no history carries over.
+- `InMemorySaver` keeps checkpoints out of the dev DB.
+- The read-only sessions make any accidental write fail.
+- An empty scope can't happen for a valid golden set, because resolution has already
+  checked the documents.
 
 Collected per question:
-- every `sources` event, which gives the sources retrieved during the turn;
-- the final answer and its citations;
-- the number of retrieval rounds and the token usage per model.
+- from the queue: the `sources` events, which give the sources retrieved during the
+  turn, and the number of retrieval rounds (`status` events with stage `searching`);
+- from `answer`: the content, citations and cited sources;
+- from `usage`: the token usage per model.
 
 Questions run sequentially *(proposal)*: simpler, deterministic order, and ~24 turns
 take a few minutes. A question that raises (timeout, provider error) is recorded as
@@ -235,11 +266,18 @@ class JudgeVerdict(BaseModel):
     declined: bool          # answer says the documents don't contain the information
 ```
 
-- **Model:** `gemini-3.6-flash` at temperature 0 *(proposal)*. It is the strongest model
-  the project uses. It is also the answer model, which risks self-preference. The
-  judge sees the expected answer, which limits that, and the report flags it. The
-  model name is a CLI option (`--judge-model`), not a `Settings` field: the app never
-  uses it.
+- **Model:** `gemini-3.8-flash` at temperature 0, with the model's default thinking
+  level *(proposal: judging benefits from reasoning and the cost is small)*.
+  - It is a stable release, not a preview, so the judge doesn't change under the eval
+    and runs stay comparable over time.
+  - It is a newer version than the answer model (`gemini-3.6-flash`), which reduces
+    self-preference. The risk doesn't go away, because both are the same family. The
+    judge also sees the expected answer, which limits it further.
+  - `gemini-3.1-pro-preview` was considered and rejected for now: it is a preview and
+    its standard price couldn't be confirmed.
+  - The model name is a module constant overridable with `--judge-model`, not a
+    `Settings` field: the app never uses it. The report records the judge model, so
+    runs with different judges aren't compared by mistake.
 - **Call:** through `ai_request` (deadline `chat_agent_timeout_seconds`, normal
   retries), with `with_structured_output(JudgeVerdict)`. Model name and token usage go
   to the log and the report.
@@ -260,8 +298,8 @@ class JudgeVerdict(BaseModel):
 
 ### Thresholds and exit code (`report.py`)
 
-Defaults *(proposal)*, provisional until the first reviewed run. Each one is a CLI
-option.
+Defaults, agreed with Filip on 2026-12-01. They may be adjusted after the first reviewed
+run. Each one is a CLI option.
 
 | Metric | Over | Threshold |
 | --- | --- | --- |
@@ -315,11 +353,13 @@ uv run python -m financial_assistant.evals [--check] [--only ID ...] [--kind KIN
 
 Per answerable question:
 - one chat turn: ~$0.011–0.017 (from `hybrid-rag-chat`);
-- the judge: ~5k input and ~300 output tokens on flash, about $0.01 at post-intro prices,
-  plus thinking tokens;
+- the judge: ~5k input and ~300 output tokens on `gemini-3.8-flash`, plus thinking
+  tokens. At $1.50 / $7.50 per 1M tokens from 2027-01-01 (an introductory
+  $0.75 / $3.75 until 2026-12-31) that is about $0.01, or about $0.02 with ~1k thinking
+  tokens;
 - one or two query embeddings, negligible.
 
-A full run of ~24 questions costs about **$0.50–0.70** and ~400–500k tokens. The run
+A full run of ~24 questions costs about **$0.50–0.90** and ~400–500k tokens. The run
 doesn't count against the per-user daily budget, because that is enforced only by the
 API and the eval bypasses the API. `--skip-answers` costs almost nothing.
 
@@ -356,7 +396,10 @@ Integration (`tests/integration/evals/`, `private_database`):
   `tests/integration/retrieval/seeding.py`).
 
 The answer run and the judge are covered with fake models in a unit test of
-`answers.py`, using the same graph fakes as `tests/unit/agents/chat/test_graph.py`.
+`answers.py`, using the same graph fakes as `tests/unit/agents/chat/test_graph.py`
+through `ChatTurnRunner.execute`. The test also checks that no `chat_turn` row is
+written: no `finish_turn` call. The existing runner tests cover `stream` and don't change
+with the rename.
 
 No `llm` test. The script itself is the paid check, run by hand.
 
@@ -388,12 +431,12 @@ No `llm` test. The script itself is the paid check, run by hand.
 
 ## Open questions
 
-1. **Judge model and self-preference.** Use flash, the same model as the answer, or a
-   different family? The project has only Gemini credentials today.
-2. **Threshold values.** The proposed numbers are guesses until the first reviewed run.
-   Adjust them then.
-3. **Extracting the context builder from `ChatTurnRunner._run`.** It is a small
-   refactor of shipped code. The alternative is duplicating ~20 lines in
-   `answers.py`.
+1. **Judge model: resolved.** `gemini-3.8-flash`, a stable release and a newer version
+   than the answer model (see Judge).
+2. **Threshold values: resolved.** The defaults in Thresholds and exit code are agreed.
+   They may still be adjusted after the first reviewed run.
+3. **Reusing the runner: resolved.** Make `ChatTurnRunner._execute` public as
+   `execute` and call it from the eval (see Answer run). Copying ~40 lines of turn
+   execution and extracting only the context builder were rejected.
 4. **Branch base: resolved.** `feat/chat-golden-set-eval` branches from `main` after
    `hybrid-rag-chat` merged (PR #26).

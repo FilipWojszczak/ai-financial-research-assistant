@@ -67,9 +67,9 @@ async def test_stalled_call_is_sent_again_and_its_result_used(caplog):
         "financial_assistant.ai.requests.get_settings",
         return_value=_settings(llm=0.01),
     ):
-        assert await ai_request(stall_once) == "answer"
+        assert await ai_request(stall_once, model="gemini-test") == "answer"
     assert calls == 2
-    assert "no response within" in caplog.text
+    assert "AI call to gemini-test got no response within" in caplog.text
 
 
 async def test_other_errors_are_not_retried_by_the_call_wrapper():

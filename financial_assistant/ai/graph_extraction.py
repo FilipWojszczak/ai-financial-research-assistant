@@ -87,7 +87,8 @@ async def extract_entities_and_relationships(chunk_text: str) -> ExtractionResul
             _structured_extractor.ainvoke,
             prompt,
             config={"callbacks": langchain_callbacks(), "run_name": "graph_extraction"},
-        )
+        ),
+        model=_EXTRACTION_MODEL,
     )
     return result  # type: ignore[return-value]
 

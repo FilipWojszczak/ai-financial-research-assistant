@@ -51,6 +51,7 @@ async def ai_request[T](
     *,
     deadline_seconds: float | None = None,
     attempts: int | None = None,
+    model: str | None = None,
 ) -> T:
     """
     Run one model call under a deadline. A call that stays silent past it is
@@ -59,7 +60,7 @@ async def ai_request[T](
     `call` must create a fresh request each time it is invoked. Only timeouts are
     retried here; other errors propagate to the task's own retry policy.
     A streamed call passes attempts=1: once tokens have reached the client,
-    sending it again would duplicate text.
+    sending it again would duplicate text. `model` only names the call in logs.
     """
     settings = get_settings()
     deadline = (
@@ -77,7 +78,9 @@ async def ai_request[T](
             if attempt == attempts:
                 raise
             logger.warning(
-                "AI call got no response within %.0f s (try %d/%d); sending it again",
+                "AI call to %s got no response within %.0f s (try %d/%d); "
+                "sending it again",
+                model or "an unnamed model",
                 deadline,
                 attempt,
                 attempts,
@@ -108,6 +111,7 @@ async def embed_texts(model: Embeddings, texts: list[str]) -> list[list[float]]:
         result = await ai_request(
             partial(_embed_batch, model, batch),
             deadline_seconds=get_settings().embedding_request_timeout_seconds,
+            model=_model_name(model),
         )
         if len(result) != len(batch):
             raise ValueError("Embedding count does not match input count")
@@ -132,6 +136,7 @@ async def embed_query(model: Embeddings, text: str) -> list[float]:
     result = await ai_request(
         partial(_embed_query, model, text),
         deadline_seconds=get_settings().embedding_request_timeout_seconds,
+        model=_model_name(model),
     )
     if len(result) != EMBEDDING_DIMENSIONS:
         raise ValueError(

@@ -128,13 +128,22 @@ class GoldenQuestion(BaseModel):
     thread_ticker: str | None = None
     expected_answer: str | None              # None only for "unanswerable"
     # Verbatim substrings of the parent chunk(s) that answer the question.
-    # Any one of them counts. Empty for "unanswerable".
+    # One quote per fact must be found. Empty for "unanswerable".
     evidence: list[EvidenceRef]
 
 class EvidenceRef(BaseModel):
     document: DocumentRef
     substring: str                           # ≥ 20 chars, whitespace-normalized match
+    fact: str | None = None                  # e.g. "nine_months", "full_year"
 ```
+
+- **Facts:** quotes with the same `fact` are alternatives (the same figure in a table
+  and in prose, or in the 10-K and the 8-K), and every fact must be found. A
+  comparison labels one fact per side; for example the nine-month margin from the 10-Q
+  and the full-year margin from either the 10-K or the 8-K. Unlabelled quotes are
+  alternatives for one fact, so for most questions any one quote is enough. "Every
+  referenced document" would be the wrong rule: the full-year figure is in two
+  documents, and either is a correct source.
 
 - Documents are referenced by `(ticker, type, year)`, never by `id`. Ids change when a
   document is re-uploaded.
@@ -144,7 +153,10 @@ class EvidenceRef(BaseModel):
 - `_validate` rules:
   - `id`s are unique;
   - `unanswerable` ⇔ `expected_answer is None` and `evidence == []`;
-  - every other question has at least one piece of evidence.
+  - every other question has at least one piece of evidence;
+  - a `filtered` question sets `thread_documents` or `thread_ticker`;
+  - either every quote of a question has a `fact` or none has (a missing label would
+    silently form a fact of its own).
 
 **Composition** *(proposal)*, about 24 questions:
 
@@ -162,8 +174,9 @@ class EvidenceRef(BaseModel):
 2. Claude writes questions whose answer is in one passage (or two for `comparison`),
    with the evidence copied verbatim.
 3. `python -m financial_assistant.evals --check` validates the file and confirms that
-   every evidence substring is found in exactly the referenced document. It makes no
-   model calls.
+   every evidence substring is found in the referenced document (exit 2 otherwise). A
+   substring that also matches another document is a warning, because hits only count
+   in the referenced document. It makes no model calls.
 4. Filip reviews the file and edits or removes entries. Only then are the thresholds
    meaningful.
 
@@ -196,7 +209,9 @@ are copied as they are.
     `eval-snapshots/eval-<today>.dump` (refuses to overwrite an existing file), then
     restores it as below.
   - `scripts/eval_snapshot.sh restore <file>`: drops and recreates `<POSTGRES_DB>_eval`
-    (`dropdb --if-exists --force`, then `createdb`), runs
+    (`dropdb --if-exists --force`, then `createdb --template=template0`: ParadeDB
+    preinstalls its extensions and their schemas in `template1`, which the dump
+    recreates), runs
     `pg_restore --no-owner --exit-on-error` from the file, and stores the file name with
     `COMMENT ON DATABASE "<POSTGRES_DB>_eval" IS '<file name>'`.
   - The script only ever drops the database whose name is `<POSTGRES_DB>_eval`. It
@@ -237,15 +252,26 @@ This part makes no LLM calls, only one query embedding per question. Each questi
 text goes directly to the retrievers, with the scope built from the thread filters as
 the API would build it.
 
-- **Chunk ranking:** `ChunkRetriever(settings.model_copy(update=…))`, with
-  `retrieval_max_parents` raised to `--k` (default 10) and `retrieval_fused_children`
-  to `2 × k`, so that a rank beyond 5 is visible.
-  - Parents come from the fused children, so 8 children would cap them at 8.
-  - Parents are ordered by their best child's position. Raising both caps therefore
-    only appends parents and doesn't reorder the first 5 that production returns, so
-    hit@5 measures the production ranking.
-  - `hit@5` = an evidence substring is in one of the first 5 parents.
-  - `MRR@10` = 1 / rank of the first parent containing evidence, else 0.
+- **Chunk ranking:** two searches on the same query embedding and session.
+  - *Production:* `ChunkRetriever(settings)`, unchanged. Production keeps only the
+    parents of its first `retrieval_fused_children` (8) fused children, so it may
+    return fewer than `retrieval_max_parents` (5) parents when several children
+    share a parent.
+  - *Extended:* `ChunkRetriever(settings.model_copy(update=…))`, with
+    `retrieval_max_parents` raised to `--k` (default 10, at least 10) and
+    `retrieval_fused_children` to `2 × k`, so that a rank beyond 5 is visible.
+    Parents are ordered by their best child's position, so production's parents are
+    a prefix of this list. The prefix can be shorter than 5, so the extended list's
+    first 5 are not what production returns.
+  - The evidence rank is the first rank at which the parents so far hold every fact.
+    For a comparison that is where its second side is found.
+  - `hit@5` = the evidence rank in the *production* list is at most 5, i.e. the
+    production search returns the evidence. It moves with `retrieval_fused_children`
+    and `retrieval_max_parents`.
+  - `MRR@10` = 1 / evidence rank in the *extended* list if it is at most 10, else 0.
+    The cutoff stays at 10 whatever `--k` is.
+  - The extra search is one more BM25 + dense query per question, with no model
+    call.
   - Unanswerable questions are excluded.
 - **Communities:** `CommunityRetriever` with `retrieval_community_min_similarity=0`
   (same `model_copy`), recording
@@ -306,20 +332,31 @@ with trace_scope("chat_eval", session_id=f"eval-{run_id}", tags=["eval"], ...):
   checked the documents.
 
 Collected per question:
-- from the queue: the `sources` events, which give the sources retrieved during the
-  turn, and the number of retrieval rounds (`status` events with stage `searching`);
-- from `answer`: the content, citations and cited sources;
+- from a `RecordingRetriever`: every source retrieved during the turn. It subclasses
+  `HybridRetriever`, delegates each search to `default_retriever(settings)` and keeps
+  what it returned; the runner gets it instead of the real retriever. The queue's
+  `sources` events can't be used for this: the runner turns them into `SourceRead`
+  (a 300-character excerpt, no `parent_chunk_id`) before they reach the queue, which
+  is too little for an evidence check. It also records each search that reached it
+  (`search_calls`: query, the scope's `company_ticker`/`document_type`/`year`, chunk
+  count), so a miss shows what the agent searched for and how it narrowed. Parallel
+  calls are listed as they finished;
+- from the queue: `rounds` (`status` events with stage `grading`, one per
+  tools → grade pass) and `searches` (stage `searching`, one per tool call, up to 3 per
+  round);
+- from `answer`: the content, citations and cited sources (full content);
 - from `usage`: the token usage per model.
 
 Questions run sequentially *(proposal)*: simpler, deterministic order, and ~24 turns
 take a few minutes. A question that raises (timeout, provider error) is recorded as
 `error` and counts as a failure. The run continues.
 
-**Context recall** = an evidence substring is in any source retrieved during the turn.
-It is a deterministic check (answerable questions only).
+**Context recall** = the chunk sources retrieved during the turn (recorded by the
+`RecordingRetriever`) hold every fact, each quote in its referenced document. It is a
+deterministic check (answerable questions only).
 
-**Citation hit** (decision 8) = an evidence substring is in any **cited** source, in the
-referenced document. Same matching as `--check`, answerable questions only.
+**Citation hit** (decision 8) = the **cited** chunk sources hold every fact, each quote
+in its referenced document. Same matching as `--check`, answerable questions only.
 - It is an independent signal for `disambiguation` and `filtered` questions, where the
   point is citing the right document (the 10-K, not the 10-Q).
 - It has no threshold: a correct answer may cite another passage with the same figure
@@ -351,9 +388,12 @@ class JudgeVerdict(BaseModel):
   - The model name is a module constant overridable with `--judge-model`, not a
     `Settings` field: the app never uses it. The report records the judge model, so
     runs with different judges aren't compared by mistake.
-- **Call:** through `ai_request` (deadline `chat_agent_timeout_seconds`, normal
-  retries), with `with_structured_output(JudgeVerdict)`. Model name and token usage go
-  to the log and the report.
+- **Call:** through `ai_request` (deadline `chat_answer_timeout_seconds`, 90 s, with
+  normal stall retries), with `with_structured_output(JudgeVerdict)`. Model name and
+  token usage go to the log and the report.
+  - The first full run used `chat_agent_timeout_seconds` (30 s). One judge call took
+    ~20 s (Langfuse) and 3 calls stalled past 30 s and were sent again, so the deadline
+    was raised to the answer model's.
 - **Input:**
   - the question and the expected answer (or "not answerable");
   - the generated answer;
@@ -406,9 +446,16 @@ MRR@10, `citation_hit` and the community distributions are reported without a
 threshold. The judge-based thresholds are trusted only after calibration (see Judge
 calibration).
 
+`hit@5` stays at 0.80 after facts were introduced (2026-12-03), knowingly: rescoring the
+first full run gave 0.762 (on the extended list's first 5; hit@5 now uses the
+production list, see Retrieval metrics), because a comparison asked as one raw query
+rarely has both sides in the top 5. A failure there points at a real retrieval limit,
+not at the metric. Lowering the threshold or excluding comparisons from `hit@5` were
+the alternatives.
+
 The output has three parts:
 - a per-question table on the console (id, kind, rank, recall, citation hit, judge
-  flags, disagreement flag, rounds, tokens);
+  flags, disagreement flag, rounds, tokens); the JSON report also has `searches`;
 - the summary with pass/fail per threshold and the list of judge-disagreement
   questions;
 - the full JSON report in `--output` (default
@@ -418,7 +465,9 @@ The output has three parts:
   compared by hand.
 
 Exit codes: `0` when all thresholds pass, `1` when any fails, `2` on a corpus or golden-set
-validation problem.
+validation problem, `3` when the run crashes (an uncaught exception, logged with its
+traceback). Python's default exit code for a crash is 1, which would read as a
+threshold failure.
 
 ### Tracing (decision 6)
 
@@ -557,9 +606,11 @@ No `llm` test. The script itself is the paid check, run by hand.
    execution and extracting only the context builder were rejected.
 4. **Branch base: resolved.** `feat/chat-golden-set-eval` branches from `main` after
    `hybrid-rag-chat` merged (PR #26).
-5. **Judge calibration: pending** the first full run. To record: judge model, judge
-   prompt commit, number of questions labeled, disagreements per flag and on the pass
-   outcome.
+5. **Judge calibration: resolved (2026-12-03).** Judge `gemini-3.8-flash`, judge
+   prompt as in this branch (uncommitted at the time), run `20261203T131413Z`. Filip
+   labeled all 24 questions (`correct`, `grounded`, `declined`): 0 disagreements on
+   each flag and on the pass outcome (24/24 agreement). Recalibrate when the judge
+   prompt or model changes.
 6. **Eval database: resolved.** A `<POSTGRES_DB>_eval` restored from a dated `pg_dump`
    file of the dev DB (decision 9). Running directly against the dev DB, copying into
    the test DB, `CREATE DATABASE … TEMPLATE` and copying selected rows were rejected

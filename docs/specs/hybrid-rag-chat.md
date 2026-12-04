@@ -34,7 +34,7 @@ Decisions taken during the interview:
 | Rate limit | Daily per-user token budget, summed from `chat_turn` |
 | Thread API | Create, list, get with history, delete, send message (SSE) |
 | Vector index | HNSW (`vector_cosine_ops`) on `child_chunk.embedding` |
-| Eval | Only the model smoke test (`llm`). The golden Q&A set is deferred to [chat-golden-set-eval](chat-golden-set-eval.md) (to be written), over the real documents in the dev DB |
+| Eval | Only the model smoke test (`llm`). The golden Q&A set is deferred to [chat-golden-set-eval](chat-golden-set-eval.md), over a snapshot of the real documents in the dev DB |
 | SQL logging | New `database_echo` setting; `core/db.py` stops hard-coding `echo=True` |
 | Account deletion | Handled by the prerequisite fix; chat data is deleted by the shared `delete_account` helper |
 
@@ -60,7 +60,7 @@ scratchpad); `user_id` and thread filters are never tool arguments visible to th
   (~3k embedding calls for the current 10 documents) or match entities by name.
 - LLM reranking, LLM-extracted metadata filters, HyDE or multi-query expansion.
 - **Golden-set eval.** Moved to the follow-up spec
-  [chat-golden-set-eval](chat-golden-set-eval.md) (to be written), on its own branch.
+  [chat-golden-set-eval](chat-golden-set-eval.md), on its own branch.
   The original plan here was a ~10-page fictional 10-K. It was dropped because a
   ~15-parent corpus with no distractors makes hit@5 close to 100% regardless of
   retrieval quality. The dev corpus has 10 documents and ~880 parents, with similar
@@ -170,7 +170,7 @@ the existing ones.
 | `retrieval_max_parents` | `5` | per search call |
 | `retrieval_max_context_sources` | `10` | chunk sources across all searches of a turn passed to grade/answer |
 | `retrieval_community_k` | `3` | |
-| `retrieval_community_min_similarity` | `0.5` | `1 - cosine distance`; calibrated by the golden-set eval (follow-up spec) |
+| `retrieval_community_min_similarity` | `0.65` | `1 - cosine distance`; calibrated by the golden-set eval (open question 3) |
 | `retrieval_hnsw_ef_search` | `100` | |
 | `database_echo` | `None` | `bool \| None`. `None` follows `environment == "development"`; an explicit value wins. `.env.example` ships `DATABASE_ECHO=false`, because with chat every question and query vector would otherwise be logged |
 
@@ -1116,8 +1116,16 @@ the follow-up spec (see Non-goals).
    `with_structured_output(dict schema, method="json_schema").astream` yields growing
    partial dicts. The smoke test confirmed it (commit `6b15968`), so the fallback to
    plain text with `[n]` markers is not needed.
-3. **`retrieval_community_min_similarity = 0.5`** is a guess. Calibrating it is moved
-   to the golden-set eval spec.
+3. **`retrieval_community_min_similarity`: resolved, 0.65** (was a guessed 0.5).
+   Chosen from the similarity distributions that
+   `python -m financial_assistant.evals` reports (see
+   [chat-golden-set-eval](chat-golden-set-eval.md), Retrieval metrics). Run
+   `20261203T131413Z`: relevant communities n=48, min 0.570, median 0.728, max 0.810;
+   other communities n=24, min 0.625, median 0.693, max 0.777. 0.5 filtered nothing.
+   At 0.65 we keep 44 of 48 relevant communities (92%) and drop every community for
+   the off-corpus MSFT question (best match 0.647). Any higher floor costs more
+   relevant hits than distractors, because the two distributions overlap almost
+   completely.
 4. **Langfuse Cloud region: resolved.** The project is in the EU region, which matches
    the default `langfuse_base_url`. The plan allows 50k units per month, enough for
    development (see External calls & cost).

@@ -209,7 +209,7 @@ class ChatTurnRunner:
                 metadata={"turn_id": str(turn_id)},
             ):
                 async with asyncio.timeout(self._settings.chat_turn_timeout_seconds):
-                    answer = await self._execute(
+                    answer = await self.execute(
                         queue,
                         usage,
                         user_id=user_id,
@@ -241,7 +241,7 @@ class ChatTurnRunner:
         finally:
             queue.put_nowait(None)
 
-    async def _execute(
+    async def execute(
         self,
         queue: asyncio.Queue[ChatEvent | None],
         usage: UsageMetadataCallbackHandler,
@@ -251,6 +251,12 @@ class ChatTurnRunner:
         turn_id: UUID,
         question: str,
     ) -> dict[str, Any]:
+        """
+        Run one turn without recording it and return the answer payload. It writes
+        no `chat_turn` row, opens no tracing scope and sets no deadline; `stream`
+        adds those. `status`, `sources` and `token` events go to `queue`. The eval
+        (financial_assistant/evals) calls this directly.
+        """
         document_ids = thread.document_ids
         scope = RetrievalScope(
             user_id=user_id,

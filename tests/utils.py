@@ -16,6 +16,7 @@ from sqlalchemy.engine import make_url
 from financial_assistant.agents.chat.context import ChatContext, ScopeDocument
 from financial_assistant.agents.chat.models import ChatModels, RetrievalGrade
 from financial_assistant.core.config import Settings
+from financial_assistant.evals.golden_set import GoldenQuestion
 from financial_assistant.models import Document, User
 from financial_assistant.models.document import DocumentStatus, DocumentType
 from financial_assistant.retrieval.types import (
@@ -209,6 +210,24 @@ def provider_error(code: int) -> GoogleGenerativeAIError:
             raise GoogleGenerativeAIError(f"Error ({code})") from sdk_error
     except GoogleGenerativeAIError as wrapped:
         return wrapped
+
+
+ACME_10K = {"company_ticker": "ACME", "document_type": "10-K", "year": 2025}
+EVIDENCE = "Revenue was $5 billion in fiscal 2025"
+
+
+def golden_question(**overrides: Any) -> GoldenQuestion:
+    """An answerable question whose evidence is EVIDENCE in the ACME 10-K 2025."""
+    data: dict[str, Any] = {
+        "id": "acme-revenue",
+        "question": "What was ACME's revenue?",
+        "kind": "single",
+        "expected_answer": "$5 billion",
+        "evidence": [{"document": ACME_10K, "substring": EVIDENCE}],
+    }
+    if overrides.get("kind") == "unanswerable":
+        data |= {"expected_answer": None, "evidence": []}
+    return GoldenQuestion.model_validate(data | overrides)
 
 
 def derive_test_database_url(database_url: str) -> str:

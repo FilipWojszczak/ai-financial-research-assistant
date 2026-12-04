@@ -12,6 +12,7 @@ Notatki dla Filipa (komentarze HTML są usuwane, zanim plik trafi do Claude, wi�
 ## Environment
 - Postgres + pgvector: compose service `db` (ParadeDB pg17, which provides pgvector and BM25), host port 5433 → container 5432. The app builds the URL from `POSTGRES_*` in `.env` (or `DATABASE_URL_OVERRIDE`), see `database_url` in `financial_assistant/core/config.py`. RabbitMQ (`rabbitmq` service) is configured the same way via `RABBITMQ_*`.
 - When adding a new setting, update `.env.example` and the settings model together.
+- `<POSTGRES_DB>_eval` (same server, next to `_test`): the golden-set eval's corpus, restored from a local, git-ignored `pg_dump` file in `eval-snapshots/`. The eval only opens read-only transactions on it and refuses any database name without `_eval`.
 
 ## Commands
 - Sync dependencies: `uv sync`
@@ -27,6 +28,11 @@ Notatki dla Filipa (komentarze HTML są usuwane, zanim plik trafi do Claude, wi�
 - Run ingestion / graph build: `docker compose up -d` starts the `migrate`, `broker-init`, `worker`, `outbox`, `failure-reconciler` and `storage-cleanup` services; ingestion is triggered by uploading a PDF through the API.
 - Admin scripts (orphaned documents, purging deleted users): see "Admin scripts" in `README.md`.
 - Migrations: `uv run alembic revision --autogenerate -m "<msg>"`, `uv run alembic upgrade head`, then `uv run python -m financial_assistant.services.setup_checkpointer` (LangGraph checkpointer tables, not managed by Alembic; idempotent)
+- Golden-set eval (`financial_assistant/evals/`, spec `docs/specs/chat-golden-set-eval.md`; exit 0 pass, 1 threshold failed, 2 corpus/golden-set problem, 3 crash):
+  - validate and resolve, no model calls: `uv run python -m financial_assistant.evals --check`
+  - retrieval metrics only (~1 embedding call per question): `... --skip-answers`
+  - full run: `uv run python -m financial_assistant.evals`. **Costs money (~$0.50–0.90, chat + judge): ask the user first.** Reports go to `eval-results/`.
+  - snapshot, **on the host** (needs the Docker CLI): `scripts/eval_snapshot.sh create` (dump dev → `eval-snapshots/eval-<date>.dump` → `_eval`), `scripts/eval_snapshot.sh restore <file>` (recreate `_eval` from a dump). After a migration: `DATABASE_URL_OVERRIDE=<eval URL> uv run alembic upgrade head`, or a new snapshot.
 - Test tiers (`unit`, `integration`, `e2e`, `llm`), markers, fixtures and env gates are described in `.claude/rules/tests.md`.
 - DB tests never touch the dev database: `tests/conftest.py` points `DATABASE_URL_OVERRIDE` at `<POSTGRES_DB>_test` on the same server and migrates it once per session. If that migration fails after a branch switch (the test DB is at a revision missing from the branch), ask user to run `DROP DATABASE "<POSTGRES_DB>_test" WITH (FORCE)` and rerun pytest.
 
@@ -38,7 +44,8 @@ Notatki dla Filipa (komentarze HTML są usuwane, zanim plik trafi do Claude, wi�
 - `retrieval/`: hybrid search. `chunks` runs BM25 (ParadeDB, `child_chunk_bm25_idx`) and dense (`<=>`, HNSW `ix_child_chunk_embedding`) over `child_chunk`, fuses them with RRF (`fusion`) and expands to `parent_chunk`. `communities` runs dense search over `graph_community` summaries. `hybrid` embeds the query once and runs the retrievers in sequence. `scope.accessible_documents` is the only place that encodes access control.
 - `agents/chat/`: LangGraph agent `prepare → agent → tools → grade → … → generate`, with at most `chat_max_retrieval_rounds` retrieval rounds and a streamed, cited answer. `runner.ChatTurnRunner` runs a turn in its own task and feeds SSE events to `POST /chat/threads/{id}/messages`. `turns`: the one-running-turn-per-thread guard (partial unique index on `chat_turn`), the daily per-user token budget and usage accounting. State is checkpointed by `AsyncPostgresSaver` on the pool from `init_langgraph_pool`. Prompts live in `prompts.py`.
 - Models: Gemini via `langchain-google-genai`; chat models are settings (`chat_agent_model`, `chat_grader_model`, `chat_answer_model`); embeddings `models/gemini-embedding-001` at 768 dims (`Vector(768)` in `models/document.py` and `models/graph.py`).
-- Not implemented yet: the golden-set eval (follow-up spec), web search and entity retrievers.
+- `evals/`: golden-set eval of the chat on the `_eval` snapshot. `golden_set.json` holds the questions with verbatim evidence (reviewed by hand); `retrieval` ranks parents directly (hit@5, MRR@10, community similarities); `answers` runs each question through `ChatTurnRunner.execute` (no `chat_turn` writes, in-memory checkpoints) with a recording retriever for context recall; `judge` scores answers with `gemini-3.8-flash` (prompt in `prompts.py`; changing it or the model needs recalibration, see the spec).
+- Not implemented yet: web search and entity retrievers.
 
 ## Compact instructions
 When compacting, keep: the current branch, the list of modified files, the verification commands used, and any failing tests with their error messages.

@@ -23,6 +23,10 @@ postgres_data/
 # Locally persisted source documents
 data/
 
+# Golden-set eval: snapshot dumps (full transcripts, copyright) and run reports
+eval-snapshots/
+eval-results/
+
 # Claude Code: personal files (do not commit)
 .claude/settings.local.json
 CLAUDE.local.md

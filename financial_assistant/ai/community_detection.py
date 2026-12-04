@@ -92,7 +92,8 @@ async def _generate_community_summary(
                     "callbacks": langchain_callbacks(),
                     "run_name": "community_summary",
                 },
-            )
+            ),
+            model=_SUMMARY_MODEL,
         )
         title, summary = response.title.strip(), response.summary.strip()
     except OutputParserException:

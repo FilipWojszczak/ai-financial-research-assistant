@@ -1,0 +1,344 @@
+{
+  "questions": [
+    {
+      "id": "nvda-8k-q1fy27-revenue-outlook",
+      "question": "What revenue does NVIDIA expect for the first quarter of fiscal 2027?",
+      "kind": "single",
+      "expected_answer": "About $78.0 billion, plus or minus 2%.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "Revenue is expected to be $78.0 billion, plus or minus 2%"
+        }
+      ]
+    },
+    {
+      "id": "nvda-10q-q3-major-customers",
+      "question": "In the third quarter of fiscal 2026, how many of NVIDIA's direct customers each accounted for more than 10% of total revenue, and what were their shares?",
+      "kind": "single",
+      "expected_answer": "Four: Customer A at 22%, Customer B at 15%, Customer C at 13% and Customer D at 11%.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "four direct customers with sales greater than 10% of total revenue included: Customer A at 22%"
+        }
+      ]
+    },
+    {
+      "id": "nvda-10k-employees",
+      "question": "How many employees did NVIDIA have at the end of fiscal year 2026?",
+      "kind": "single",
+      "expected_answer": "Approximately 42,000 employees. Context (not required): in 38 countries.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "we had approximately 42,000 employees in 38 countries"
+        }
+      ]
+    },
+    {
+      "id": "aapl-10k-employees",
+      "question": "How many full-time equivalent employees did Apple have at the end of its 2025 fiscal year?",
+      "kind": "single",
+      "expected_answer": "Approximately 166,000 full-time equivalent employees. Context (not required): as of September 27, 2025.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "AAPL", "document_type": "10-K", "year": 2025},
+          "substring": "the Company had approximately 166,000 full-time equivalent employees"
+        }
+      ]
+    },
+    {
+      "id": "aapl-10k-services-net-sales",
+      "question": "What were Apple's Services net sales in fiscal 2025, and how much did they grow?",
+      "kind": "single",
+      "expected_answer": "$109,158 million (about $109.2 billion), up 14% from $96,169 million in 2024.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "AAPL", "document_type": "10-K", "year": 2025},
+          "substring": "Services (1) 109,158 14 % 96,169 13 % 85,200"
+        }
+      ]
+    },
+    {
+      "id": "jpm-2025-net-income-rotce",
+      "question": "What were JPMorganChase's net income and return on tangible common equity in 2025?",
+      "kind": "single",
+      "expected_answer": "Net income of $57.0 billion and ROTCE of 20%.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "JPM", "document_type": "other", "year": 2025},
+          "substring": "net income of $57.0 billion, with return on tangible common equity (ROTCE) of 20%"
+        }
+      ]
+    },
+    {
+      "id": "brk-2025-combined-ratio",
+      "question": "What combined ratio did Berkshire Hathaway's property and casualty businesses produce in 2025?",
+      "kind": "single",
+      "expected_answer": "87.1%.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "BRK.B", "document_type": "other", "year": 2025},
+          "substring": "We produced a combined ratio of 87.1% across our property and casualty businesses in 2025"
+        }
+      ]
+    },
+    {
+      "id": "meta-q2-2026-capex",
+      "question": "What were Meta's capital expenditures in the second quarter of 2026?",
+      "kind": "single",
+      "expected_answer": "$31.1 billion. Context (not required): includes principal payments on finance leases.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "META", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "Capital expenditures, including principal payments on finance leases, were $31.1 billion"
+        }
+      ]
+    },
+    {
+      "id": "googl-q2-2026-cloud-backlog",
+      "question": "How large was Google Cloud's backlog at the end of the second quarter of 2026?",
+      "kind": "single",
+      "expected_answer": "$514 billion. Context (not required): up more than $50 billion sequentially.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "GOOGL", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "backlog increased by more than $50 billion sequentially, reaching $514 billion in the second quarter"
+        },
+        {
+          "document": {"company_ticker": "GOOGL", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "And Cloud backlog grew to $514 billion"
+        }
+      ]
+    },
+    {
+      "id": "tsla-q2-2026-deliveries",
+      "question": "How many vehicles did Tesla deliver in the second quarter of 2026?",
+      "kind": "single",
+      "expected_answer": "480,126 vehicles. Context (not required): up 25% year over year.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "TSLA", "document_type": "8-K", "year": 2026},
+          "substring": "Total deliveries 384,122 497,099 418,227 358,023 480,126 25%"
+        },
+        {
+          "document": {"company_ticker": "TSLA", "document_type": "other", "year": 2026},
+          "substring": "Total deliveries 384,122 497,099 418,227 358,023 480,126 25%"
+        }
+      ]
+    },
+    {
+      "id": "nvda-q3-fy26-revenue",
+      "question": "What was NVIDIA's revenue in the third quarter of fiscal 2026?",
+      "kind": "disambiguation",
+      "expected_answer": "$57.0 billion ($57,006 million). Context (not required): up 62% year over year and 22% sequentially.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "Revenue was $57.0 billion, up 62% from a year ago and up 22% sequentially"
+        },
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "Revenue $68,127 $57,006 $39,331 20 % 73 %"
+        }
+      ]
+    },
+    {
+      "id": "nvda-q4-fy26-revenue",
+      "question": "What was NVIDIA's revenue in the fourth quarter of fiscal 2026?",
+      "kind": "disambiguation",
+      "expected_answer": "$68.1 billion ($68,127 million). Context (not required): up 20% from Q3 and 73% year over year.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "today reported record revenue for the fourth quarter ended January 25, 2026, of $68.1 billion"
+        }
+      ]
+    },
+    {
+      "id": "nvda-fy26-data-center-revenue",
+      "question": "What was NVIDIA's Data Center revenue for the full fiscal year 2026?",
+      "kind": "disambiguation",
+      "expected_answer": "$193.7 billion ($193,737 million) for the Data Center end market; the Compute & Networking segment ($193,479 million) is a different figure. Context (not required): up 68%.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "Full-year revenue rose 68% to a record $193.7 billion"
+        },
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "Data Center $ 193,737 $ 115,186 $ 47,525"
+        }
+      ]
+    },
+    {
+      "id": "nvda-9m-fy26-gross-margin",
+      "question": "What was NVIDIA's gross margin for the first nine months of fiscal 2026?",
+      "kind": "disambiguation",
+      "expected_answer": "69.3%. Context (not required): 75.8% for the first nine months of fiscal 2025.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "69.3% for the firstnine months of fiscal year 2026"
+        }
+      ]
+    },
+    {
+      "id": "nvda-9m-vs-fy26-gross-margin",
+      "question": "How did NVIDIA's GAAP gross margin for the first nine months of fiscal 2026 compare with its gross margin for the full fiscal year 2026?",
+      "kind": "comparison",
+      "expected_answer": "The full year was higher: 71.1% versus 69.3% for the first nine months, about 1.8 percentage points more. Context (not required): the nine-month margin was hit by a $4.5 billion H20 charge.",
+      "evidence": [
+        {
+          "fact": "nine_months",
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "69.3% for the firstnine months of fiscal year 2026"
+        },
+        {
+          "fact": "full_year",
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "Gross margins decreased to 71.1% in fiscal year 2026 from 75.0% in fiscal year 2025"
+        },
+        {
+          "fact": "full_year",
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "Gross margin 71.1 % 75.0 % (3.9) pts"
+        }
+      ]
+    },
+    {
+      "id": "aapl-vs-nvda-employees",
+      "question": "Which company had more employees at the end of its latest fiscal year, Apple or NVIDIA, and how many did each have?",
+      "kind": "comparison",
+      "expected_answer": "Apple, with about 166,000 full-time equivalent employees, versus about 42,000 at NVIDIA.",
+      "evidence": [
+        {
+          "fact": "apple",
+          "document": {"company_ticker": "AAPL", "document_type": "10-K", "year": 2025},
+          "substring": "the Company had approximately 166,000 full-time equivalent employees"
+        },
+        {
+          "fact": "nvidia",
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "we had approximately 42,000 employees in 38 countries"
+        }
+      ]
+    },
+    {
+      "id": "meta-vs-googl-q2-2026-capex",
+      "question": "Compare Meta's and Alphabet's capital expenditures in the second quarter of 2026.",
+      "kind": "comparison",
+      "expected_answer": "Alphabet spent more: $44.9 billion versus Meta's $31.1 billion. Context (not required): Meta's figure includes principal payments on finance leases.",
+      "evidence": [
+        {
+          "fact": "meta",
+          "document": {"company_ticker": "META", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "Capital expenditures, including principal payments on finance leases, were $31.1 billion"
+        },
+        {
+          "fact": "alphabet",
+          "document": {"company_ticker": "GOOGL", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "CapEx was $44.9 billion in the second quarter"
+        }
+      ]
+    },
+    {
+      "id": "nvda-cash-q3-vs-year-end",
+      "question": "How did NVIDIA's cash, cash equivalents and marketable securities change between the end of the third quarter and the end of fiscal 2026?",
+      "kind": "comparison",
+      "expected_answer": "They rose by $1,948 million (about $1.9-2.0 billion), from $60,608 million (about $60.6 billion) to $62,556 million (about $62.6 billion). Context (not required): October 26, 2025 and January 25, 2026.",
+      "evidence": [
+        {
+          "fact": "q3_end",
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "$60.6 billion in cash, cash equivalents, and marketable securities"
+        },
+        {
+          "fact": "q3_end",
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "Cash, cash equivalents and marketable securities $ 60,608 $ 43,210"
+        },
+        {
+          "fact": "year_end",
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "$62.6 billion in cash, cash equivalents, and marketable securities"
+        },
+        {
+          "fact": "year_end",
+          "document": {"company_ticker": "NVDA", "document_type": "10-K", "year": 2026},
+          "substring": "Cash, cash equivalents, and marketable securities $ 62,556 $ 43,210"
+        },
+        {
+          "fact": "year_end",
+          "document": {"company_ticker": "NVDA", "document_type": "8-K", "year": 2026},
+          "substring": "Cash, cash equivalents and marketable securities $ 62,556 $ 43,210"
+        }
+      ]
+    },
+    {
+      "id": "filtered-nvda-10q-quarterly-revenue",
+      "question": "What was NVIDIA's quarterly revenue?",
+      "kind": "filtered",
+      "thread_documents": [{"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026}],
+      "expected_answer": "$57.0 billion for the third quarter of fiscal 2026. Context (not required): the quarter ended October 26, 2025.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "Revenue was $57.0 billion, up 62% from a year ago and up 22% sequentially"
+        },
+        {
+          "document": {"company_ticker": "NVDA", "document_type": "10-Q", "year": 2026},
+          "substring": "Revenue $ 57,006 $ 35,082 $ 147,811 $ 91,166"
+        }
+      ]
+    },
+    {
+      "id": "filtered-googl-capex-guidance",
+      "question": "What is the full-year 2026 capex guidance?",
+      "kind": "filtered",
+      "thread_ticker": "GOOGL",
+      "expected_answer": "$195-205 billion. Context (not required): up from Alphabet's previous estimate of $180-190 billion.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "GOOGL", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "we are updating our full year 2026 CapEx guidance range to $195"
+        }
+      ]
+    },
+    {
+      "id": "filtered-meta-employees",
+      "question": "How many employees does the company have?",
+      "kind": "filtered",
+      "thread_ticker": "META",
+      "expected_answer": "Over 75,000 employees at the end of Q2 2026. Context (not required): down 3% from Q1; includes about 8,000 affected by the May 2026 headcount reduction.",
+      "evidence": [
+        {
+          "document": {"company_ticker": "META", "document_type": "earnings_call_transcript", "year": 2026},
+          "substring": "We ended Q2 with over 75,000 employees, down 3% from Q1."
+        }
+      ]
+    },
+    {
+      "id": "unanswerable-msft-azure-growth",
+      "question": "What was Microsoft's Azure revenue growth in its latest quarter?",
+      "kind": "unanswerable",
+      "expected_answer": null,
+      "evidence": []
+    },
+    {
+      "id": "unanswerable-aapl-fy2026-iphone",
+      "question": "What were Apple's iPhone net sales in fiscal 2026?",
+      "kind": "unanswerable",
+      "expected_answer": null,
+      "evidence": []
+    },
+    {
+      "id": "unanswerable-nvda-q1-fy27-actual-revenue",
+      "question": "What revenue did NVIDIA actually report for the first quarter of fiscal 2027?",
+      "kind": "unanswerable",
+      "expected_answer": null,
+      "evidence": []
+    }
+  ]
+}

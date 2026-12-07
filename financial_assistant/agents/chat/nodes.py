@@ -127,6 +127,7 @@ class ChatNodes:
             await ai_request(
                 partial(model.ainvoke, messages),
                 deadline_seconds=settings.chat_agent_timeout_seconds,
+                model=settings.chat_agent_model,
             ),
         )
         limit = settings.chat_max_tool_calls_per_round
@@ -166,6 +167,7 @@ class ChatNodes:
             grade = await ai_request(
                 partial(self._models.grader.ainvoke, messages),
                 deadline_seconds=settings.chat_agent_timeout_seconds,
+                model=settings.chat_grader_model,
             )
         except OutputParserException:
             # A broken grade must not fail the turn: the answer prompt already

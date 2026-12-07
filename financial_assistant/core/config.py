@@ -88,9 +88,11 @@ class Settings(BaseSettings):
     # Chunk sources across all searches of a turn passed to the grader and answer.
     retrieval_max_context_sources: int = Field(default=10, gt=0)
     retrieval_community_k: int = Field(default=3, ge=0)
-    # 1 - cosine distance; calibrate with the golden set.
+    # 1 - cosine distance; calibrated with the golden-set eval (2026-12-03): keeps
+    # 44/48 relevant communities and drops all off-corpus matches. See
+    # docs/specs/hybrid-rag-chat.md, open question 3.
     retrieval_community_min_similarity: float = Field(
-        default=0.5, ge=-1, le=1, allow_inf_nan=False
+        default=0.65, ge=-1, le=1, allow_inf_nan=False
     )
     retrieval_hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
 

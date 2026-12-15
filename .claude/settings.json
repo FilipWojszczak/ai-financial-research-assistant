@@ -3,7 +3,9 @@
   "permissions": {
     "allow": [
       "Bash(RUN_RABBITMQ_TESTS=1 uv run pytest *)",
-      "Bash(RUN_INGESTION_TESTS=1 uv run pytest *)"
+      "Bash(RUN_INGESTION_TESTS=1 uv run pytest *)",
+      "mcp__postgres",
+      "mcp__langfuse"
     ],
     "deny": [
       "Read(.env)",

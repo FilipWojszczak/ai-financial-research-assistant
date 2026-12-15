@@ -14,8 +14,15 @@ Notatki dla Filipa (komentarze HTML są usuwane, zanim plik trafi do Claude, wi�
 - When adding a new setting, update `.env.example` and the settings model together.
 - `<POSTGRES_DB>_eval` (same server, next to `_test`): the golden-set eval's corpus, restored from a local, git-ignored `pg_dump` file in `eval-snapshots/`. The eval only opens read-only transactions on it and refuses any database name without `_eval`.
 
+## MCP servers
+Registered per machine by `scripts/install_mcp.sh` (local scope, credentials from `.env`). Use them instead of ad hoc Python/SQL scripts or CLI clients; if a server is missing, ask the user to run the script and restart Claude Code.
+- `postgres` (Postgres MCP Pro, `--access-mode=restricted`, dev database): read-only transactions, 30 s per query. Schema and indexes: `list_objects`, `get_object_details`; read-only queries: `execute_sql`; estimated plans: `EXPLAIN …` through `execute_sql` (names the index used; `explain_query` omits index names). Restricted mode rejects `pdb.score`, so explain BM25 queries through the app's session. It also rejects `EXPLAIN ANALYZE` (also `analyze=true`) and `SET` (e.g. `hnsw.ef_search`), so measure real row counts and timings through the app's session (`uv run python …`), calling `configure_dense_search` (`retrieval/chunks.py`) in the same transaction, as retrieval does. `pg_stat_statements` is loaded (`get_top_queries`); `hypopg` is not, so hypothetical indexes and `analyze_*_indexes` don't work. It cannot write: schema changes go through Alembic, data changes through the app or admin scripts. It does not reach `_test` (recreated by pytest) or `_eval`.
+- `langfuse` (langfuse-mcp, `--read-only`): traces of chat turns (tag `chat`, session = thread id, user = user id), ingestion (tag `ingestion`, session `document-<id>`) and eval runs (tag `eval`). `fetch_traces`/`fetch_trace` for a run's steps, model calls and token usage, `find_exceptions` for errors. Searches look back at most 7 days, so an empty result may only mean older traces; `query_metrics` with `from_timestamp` reaches further (aggregates only), and `fetch_trace` takes a trace ID of any age. Traces capture full inputs and outputs, but the default `compact` output cuts long fields and `fetch_trace` omits observations: pass `include_observations=true` and, for full text, `output_mode="full_json_string"`.
+- Both return real document content and user data: use it for diagnosis, never copy it into code, tests, fixtures, commits or specs.
+
 ## Commands
 - Sync dependencies: `uv sync`
+- Register the project's MCP servers (dev container, once per machine or after changing `.env`): `scripts/install_mcp.sh`
 - Unit tests: `uv run pytest -m unit -q`
 - Fast tests (no network, no DB): `uv run pytest -m "not llm and not db" -x -q` (unit tests plus env-gated tests that skip without services)
 - Integration tests (Postgres must be running; also RabbitMQ with `RUN_RABBITMQ_TESTS=1`): `uv run pytest -m integration -x -q`

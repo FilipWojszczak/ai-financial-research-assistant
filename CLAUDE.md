@@ -10,17 +10,21 @@ Notatki dla Filipa (komentarze HTML są usuwane, zanim plik trafi do Claude, wi�
 -->
 
 ## Environment
+
 - Postgres + pgvector: compose service `db` (ParadeDB pg17, which provides pgvector and BM25), host port 5433 → container 5432. The app builds the URL from `POSTGRES_*` in `.env` (or `DATABASE_URL_OVERRIDE`), see `database_url` in `financial_assistant/core/config.py`. RabbitMQ (`rabbitmq` service) is configured the same way via `RABBITMQ_*`.
 - When adding a new setting, update `.env.example` and the settings model together.
 - `<POSTGRES_DB>_eval` (same server, next to `_test`): the golden-set eval's corpus, restored from a local, git-ignored `pg_dump` file in `eval-snapshots/`. The eval only opens read-only transactions on it and refuses any database name without `_eval`.
 
 ## MCP servers
+
 Registered per machine by `scripts/install_mcp.sh` (local scope, credentials from `.env`). Use them instead of ad hoc Python/SQL scripts or CLI clients; if a server is missing, ask the user to run the script and restart Claude Code.
+
 - `postgres` (Postgres MCP Pro, `--access-mode=restricted`, dev database): read-only transactions, 30 s per query. Schema and indexes: `list_objects`, `get_object_details`; read-only queries: `execute_sql`; estimated plans: `EXPLAIN …` through `execute_sql` (names the index used; `explain_query` omits index names). Restricted mode rejects `pdb.score`, so explain BM25 queries through the app's session. It also rejects `EXPLAIN ANALYZE` (also `analyze=true`) and `SET` (e.g. `hnsw.ef_search`), so measure real row counts and timings through the app's session (`uv run python …`), calling `configure_dense_search` (`retrieval/chunks.py`) in the same transaction, as retrieval does. `pg_stat_statements` is loaded (`get_top_queries`); `hypopg` is not, so hypothetical indexes and `analyze_*_indexes` don't work. It cannot write: schema changes go through Alembic, data changes through the app or admin scripts. It does not reach `_test` (recreated by pytest) or `_eval`.
 - `langfuse` (langfuse-mcp, `--read-only`): traces of chat turns (tag `chat`, session = thread id, user = user id), ingestion (tag `ingestion`, session `document-<id>`) and eval runs (tag `eval`). `fetch_traces`/`fetch_trace` for a run's steps, model calls and token usage, `find_exceptions` for errors. Searches look back at most 7 days, so an empty result may only mean older traces; `query_metrics` with `from_timestamp` reaches further (aggregates only), and `fetch_trace` takes a trace ID of any age. Traces capture full inputs and outputs, but the default `compact` output cuts long fields and `fetch_trace` omits observations: pass `include_observations=true` and, for full text, `output_mode="full_json_string"`.
 - Both return real document content and user data: use it for diagnosis, never copy it into code, tests, fixtures, commits or specs.
 
 ## Commands
+
 - Sync dependencies: `uv sync`
 - Register the project's MCP servers (dev container, once per machine or after changing `.env`): `scripts/install_mcp.sh`
 - Unit tests: `uv run pytest -m unit -q`
@@ -44,6 +48,7 @@ Registered per machine by `scripts/install_mcp.sh` (local scope, credentials fro
 - DB tests never touch the dev database: `tests/conftest.py` points `DATABASE_URL_OVERRIDE` at `<POSTGRES_DB>_test` on the same server and migrates it once per session. If that migration fails after a branch switch (the test DB is at a revision missing from the branch), ask user to run `DROP DATABASE "<POSTGRES_DB>_test" WITH (FORCE)` and rerun pytest.
 
 ## Architecture
+
 - `financial_assistant/api`: FastAPI app (`server.py`), routers for auth, documents and chat. The lifespan builds the checkpointer, chat graph and `ChatTurnRunner` and stores them on `app.state`, read through `api/dependencies/chat.py`. `core`: settings, DB session/pools, Celery app, RabbitMQ messaging, outbox, document storage, auth (`security.py`: password hashing, JWT), Langfuse tracing (`tracing.py`: no-op without keys). `models`/`schemas`: SQLAlchemy and Pydantic. `services`: `python -m` process entrypoints run by compose (`configure_broker`, `setup_checkpointer`, `publish_outbox`, `reconcile_ingestion`, `cleanup_storage`) and admin scripts (`publish_orphaned_documents`, `purge_deleted_users`). `alembic/`: migrations.
 - Upload flow is transactional-outbox based: the API stores the PDF and a `document_outbox` row, `services/publish_outbox.py` publishes it to RabbitMQ, and the Celery task in `tasks/document_ingestion.py` runs `ai/document_ingestion.py` (acks late, one document locked with `FOR NO KEY UPDATE NOWAIT`). `services/reconcile_ingestion.py` and `services/cleanup_storage.py` are loop services.
 - Account deletion (`core/accounts.py`): `owner_id IS NULL` means public, so a user who still owns documents is tombstoned (anonymized, inactive, `user.deleted_at` set) instead of deleted; `User.documents` uses `passive_deletes="all"`, so deleting such a user raises `IntegrityError` rather than publishing the documents. Chat threads, turns and checkpoints are deleted explicitly in both cases.
@@ -55,4 +60,5 @@ Registered per machine by `scripts/install_mcp.sh` (local scope, credentials fro
 - Not implemented yet: web search and entity retrievers.
 
 ## Compact instructions
+
 When compacting, keep: the current branch, the list of modified files, the verification commands used, and any failing tests with their error messages.

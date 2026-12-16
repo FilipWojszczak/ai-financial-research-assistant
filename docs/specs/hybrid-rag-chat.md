@@ -82,7 +82,7 @@ scratchpad); `user_id` and thread filters are never tool arguments visible to th
 
 ### Overview
 
-```
+```text
 POST /chat/threads/{id}/messages
   │  auth · thread ownership · thread-length cap · daily budget · claim chat_turn (409 if busy)
   ▼
@@ -99,7 +99,7 @@ START → prepare → agent ──tool_calls──► tools ──► grade ─�
 New modules (the planned `financial_assistant/retrieval/**` and
 `financial_assistant/agents/**` paths in `.claude/rules/llm-pipeline.md`):
 
-```
+```text
 financial_assistant/
   ai/embeddings.py            # single source of truth for the embedding model
   core/tracing.py             # Langfuse client, callbacks, trace scopes (no-op when disabled)
@@ -126,7 +126,7 @@ This touches far more than 2–3 files. Implement it in the phases listed in the
 
 ### New dependencies
 
-```
+```bash
 uv add langgraph-checkpoint-postgres langfuse
 ```
 
@@ -756,6 +756,7 @@ Index: `ix_chat_thread_user_id_updated_at (user_id, updated_at DESC)` for listin
 | `finished_at` | `timestamptz` null | |
 
 Indexes:
+
 - `ix_chat_turn_user_id_started_at (user_id, started_at)` serves the budget query.
 - The partial unique index `uix_chat_turn_running_thread (thread_id) WHERE status =
   'running'` is the concurrency guard. Declare it on the model with
@@ -807,11 +808,13 @@ No re-embedding, no backfill and no existing data to migrate.
 Google's [pricing page](https://ai.google.dev/gemini-api/docs/pricing) and
 [3.6/3.5 release notes](https://ai.google.dev/gemini-api/docs/whats-new-gemini-3.6) on
 2026-11-30:
+
 - flash-lite: $0.30 in / $2.50 out;
 - flash: $1.50 / $7.50 from 2027-01-01, with an introductory $0.75 / $3.75 until
   2026-12-31.
 
 **Per-turn estimate** (post-intro prices):
+
 - a typical one-round turn costs about $0.011 (lite about $0.0016 + flash about $0.0098);
 - a two-round turn costs about $0.017;
 - the 500k-token daily budget therefore allows about 45–90 turns, roughly ≤ $1 per user
@@ -829,6 +832,7 @@ and no model calls when no documents are in scope.
 unchanged.
 
 **Langfuse** (no model cost):
+
 - a chat turn produces about 15–25 observations (LangGraph node and runnable spans plus
   embedding spans);
 - an average ingestion produces about 150 or more (88 extraction calls, 31 summaries, 28
@@ -836,6 +840,7 @@ unchanged.
 
 **Quota:** the Langfuse Cloud plan allows 50k units per month (traces, observations and
 scores). At the volumes above that covers about:
+
 - ~2,000 chat turns (~20–26 units each);
 - or ~300 document ingestions (~150+ each). Re-ingesting the current 10-document corpus
   uses about 1.5k;
@@ -850,6 +855,7 @@ estimates its own cost in the follow-up spec.
 ## Edge cases
 
 **Scope and access**
+
 - **Another user's private document in `document_ids`:** `404` at thread creation.
   Public documents are allowed.
 - **A document deleted after thread creation:** it silently leaves the scope. History
@@ -863,6 +869,7 @@ estimates its own cost in the follow-up spec.
 - **Ticker case** (`nvda` vs `NVDA`) is compared case-insensitively.
 
 **Retrieval**
+
 - **BM25 special characters:** `|||` tokenizes, so quotes, `:`, `AND`, `-`, `*` and
   parentheses don't error (verified on the dev DB); integration-tested.
 - **No BM25 hits:** RRF runs over the dense list alone.
@@ -877,6 +884,7 @@ estimates its own cost in the follow-up spec.
   `relaxed_order` is set and the results are re-sorted.
 
 **Agent and LLM**
+
 - **More than 3 parallel tool calls:** the extra calls are dropped (logged).
 - **Invalid tool arguments:** an error ToolMessage goes back to the agent. The call
   still counts toward the round, and the round cap holds.
@@ -895,6 +903,7 @@ estimates its own cost in the follow-up spec.
   no retry (`attempts=1`) and fails with `timeout`. The whole turn is capped at 180 s.
 
 **Turns and concurrency**
+
 - **Two messages on the same thread at once:** the second gets `409 thread_busy`
   (partial unique index). Turns on different threads of the same user are allowed;
   in-flight turns can push the budget over by their size (documented, accepted).
@@ -914,6 +923,7 @@ estimates its own cost in the follow-up spec.
   whose `document_ids` mention them, until an admin publishes them.
 
 **Tracing and infrastructure**
+
 - **Langfuse unreachable or slow:** background export; turns and ingestion are
   unaffected.
 - **Keys absent** (CI, tests): tracing disabled, no client constructed.

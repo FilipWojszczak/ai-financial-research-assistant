@@ -30,6 +30,13 @@ repos:
         # This configuration uses the "relaxed" preset but overrides the line-length rule to allow lines up to 120 characters
         args: ["-d", "{extends: relaxed, rules: {line-length: {max: 120}}}"]
 
+  # Linting Markdown files (rules in .markdownlint.yaml, shared with the VS Code extension)
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+        args: ["--fix"]
+
   # Formatting and linting TOML files
   - repo: https://github.com/ComPWA/taplo-pre-commit
     rev: v0.9.3

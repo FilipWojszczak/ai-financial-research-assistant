@@ -57,6 +57,7 @@ figures, the same sections across companies, and transcripts next to filings.
 
 **Model memory:** the documents are real, so the model may know some figures from
 training. Three things limit the impact:
+
 - hit@k doesn't depend on the model;
 - the judge checks that the answer is supported by the *cited sources*, not just
   correct;
@@ -97,7 +98,7 @@ training. Three things limit the impact:
 
 ### Modules
 
-```
+```text
 financial_assistant/evals/
   __init__.py
   golden_set.py      # Pydantic models + loader for golden_set.json
@@ -169,6 +170,7 @@ class EvidenceRef(BaseModel):
 | `unanswerable` | 3 | A company or period absent from the corpus, or a fact not in the document |
 
 **Drafting procedure (decision 1):**
+
 1. Claude reads parent chunks from the eval DB, read-only, a few per document, chosen to
    cover tables, prose and transcripts.
 2. Claude writes questions whose answer is in one passage (or two for `comparison`),
@@ -300,6 +302,7 @@ docstring saying it runs one turn without recording it: no `chat_turn` writes, n
 tracing scope, no deadline, and `stream` adds those. No test references `_execute`.
 
 **Rejected alternatives:**
+
 - Copying the context construction and the `astream` call into the eval (~40 lines).
   The eval would silently keep measuring an old configuration after a change to the
   runner (e.g. `recursion_limit` or event mapping), and type checking wouldn't catch
@@ -332,6 +335,7 @@ with trace_scope("chat_eval", session_id=f"eval-{run_id}", tags=["eval"], ...):
   checked the documents.
 
 Collected per question:
+
 - from a `RecordingRetriever`: every source retrieved during the turn. It subclasses
   `HybridRetriever`, delegates each search to `default_retriever(settings)` and keeps
   what it returned; the runner gets it instead of the real retriever. The queue's
@@ -357,6 +361,7 @@ deterministic check (answerable questions only).
 
 **Citation hit** (decision 8) = the **cited** chunk sources hold every fact, each quote
 in its referenced document. Same matching as `--check`, answerable questions only.
+
 - It is an independent signal for `disambiguation` and `filtered` questions, where the
   point is citing the right document (the 10-K, not the 10-Q).
 - It has no threshold: a correct answer may cite another passage with the same figure
@@ -454,6 +459,7 @@ not at the metric. Lowering the threshold or excluding comparisons from `hit@5` 
 the alternatives.
 
 The output has three parts:
+
 - a per-question table on the console (id, kind, rank, recall, citation hit, judge
   flags, disagreement flag, rounds, tokens); the JSON report also has `searches`;
 - the summary with pass/fail per threshold and the list of judge-disagreement
@@ -483,7 +489,7 @@ threshold failure.
 
 ### CLI
 
-```
+```text
 uv run python -m financial_assistant.evals [--check] [--only ID ...] [--kind KIND ...]
     [--skip-answers] [--k 10] [--judge-model NAME] [--user-id N] [--output PATH]
     [--min-hit-at-5 0.8] [--min-context-recall 0.85] [--min-answer-pass 0.8]
@@ -497,6 +503,7 @@ uv run python -m financial_assistant.evals [--check] [--only ID ...] [--kind KIN
 ## External calls & cost
 
 Per answerable question:
+
 - one chat turn: ~$0.011–0.017 (from `hybrid-rag-chat`);
 - the judge: ~5k input and ~300 output tokens on `gemini-3.8-flash`, plus thinking
   tokens. At $1.50 / $7.50 per 1M tokens from 2027-01-01 (an introductory
@@ -532,6 +539,7 @@ API and the eval bypasses the API. `--skip-answers` costs almost nothing.
 ## Test plan
 
 Unit tests (`tests/unit/evals/`, fakes only, no DB):
+
 - golden-set validation rules;
 - whitespace and case normalization in evidence matching;
 - hit@k and MRR on hand-built rankings;
@@ -544,6 +552,7 @@ Unit tests (`tests/unit/evals/`, fakes only, no DB):
 - the JSON report shape.
 
 Integration (`tests/integration/evals/`, `private_database`):
+
 - `corpus.py` resolves refs and rejects missing or ambiguous ones;
 - the snapshot checks: a missing database comment and an Alembic revision other than
   head both exit with 2;

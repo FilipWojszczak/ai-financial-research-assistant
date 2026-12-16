@@ -5,12 +5,12 @@
 Reorganise `tests/` into explicit tiers so that it is obvious, from both the path and
 the markers, what a test needs to run and how expensive it is:
 
-| Tier          | Directory            | Marker                | Needs                                                                 |
-|---------------|----------------------|-----------------------|-----------------------------------------------------------------------|
-| unit          | `tests/unit/`        | `unit`                | Nothing external: no Postgres, no RabbitMQ, no network. Fakes/mocks only. |
-| integration   | `tests/integration/` | `integration`         | Exactly one real dependency (Postgres **or** RabbitMQ); everything else faked (LLM, embeddings, broker when Postgres is real). API tests via the httpx `client` live here. |
-| e2e           | `tests/e2e/`         | `e2e`                 | Full pipeline: API/outbox → RabbitMQ → real Celery worker subprocess → Postgres, with deterministic fake model responses. |
-| llm           | `tests/llm/`         | `llm` (existing)      | Paid LLM/embedding APIs. Empty for now; reserved for future extraction/retrieval quality tests. |
+| Tier | Directory | Marker | Needs |
+| --- | --- | --- | --- |
+| unit | `tests/unit/` | `unit` | Nothing external: no Postgres, no RabbitMQ, no network. Fakes/mocks only. |
+| integration | `tests/integration/` | `integration` | Exactly one real dependency (Postgres **or** RabbitMQ); everything else faked (LLM, embeddings, broker when Postgres is real). API tests via the httpx `client` live here. |
+| e2e | `tests/e2e/` | `e2e` | Full pipeline: API/outbox → RabbitMQ → real Celery worker subprocess → Postgres, with deterministic fake model responses. |
+| llm | `tests/llm/` | `llm` (existing) | Paid LLM/embedding APIs. Empty for now; reserved for future extraction/retrieval quality tests. |
 
 Inside each tier, files mirror the `financial_assistant` package layout.
 
@@ -47,7 +47,7 @@ Counts are test functions (parametrised cases count once); the suite currently c
 **unit (70 functions)**
 
 | From | To | Functions |
-|------|----|-----------|
+| ------ | ---- | ----------- |
 | `test_ai_requests.py` | `unit/ai/test_requests.py` | 8 |
 | `test_community_detection.py` | `unit/ai/test_community_detection.py` | 10 |
 | `test_document_ingestion.py` | `unit/ai/test_document_ingestion.py` | 7 |
@@ -68,7 +68,7 @@ name a directory `tests/unit/alembic/`, to avoid any confusion with the `alembic
 **integration (53 functions)**
 
 | From | To | Functions | Real dependency |
-|------|----|-----------|-----------------|
+| ------ | ---- | ----------- | ----------------- |
 | `test_auth.py` | `integration/api/routers/test_auth.py` | 9 | Postgres |
 | `test_documents.py` (remaining DB tests) | `integration/api/routers/test_documents.py` | 17 | Postgres |
 | `test_outbox.py` (remaining, incl. `outbox_db` and `send` fixtures) | `integration/core/test_outbox.py` | 12 | Postgres |
@@ -83,7 +83,7 @@ and splitting it would just move that fixture around.
 **e2e (2 functions)**
 
 | From | To |
-|------|----|
+| --- | --- |
 | `test_ingestion_integration.py` | `e2e/test_document_ingestion.py` |
 | `ingestion_worker.py` (helper, not a test) | `e2e/ingestion_worker.py` |
 

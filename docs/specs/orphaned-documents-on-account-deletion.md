@@ -151,7 +151,7 @@ at import, never stored elsewhere). A unit test pins this.
 
 ### Admin script `services/publish_orphaned_documents.py` (new)
 
-```
+```bash
 python -m financial_assistant.services.publish_orphaned_documents --list
 python -m financial_assistant.services.publish_orphaned_documents --document-id 12 --document-id 15
 python -m financial_assistant.services.publish_orphaned_documents --document-id 12 --document-id 15 --yes
@@ -187,7 +187,7 @@ the intended gate.
 
 ### Admin script `services/purge_deleted_users.py` (new)
 
-```
+```bash
 python -m financial_assistant.services.purge_deleted_users --list
 python -m financial_assistant.services.purge_deleted_users            # dry run, all eligible
 python -m financial_assistant.services.purge_deleted_users --user-id 7 --yes
@@ -276,6 +276,7 @@ None. No LLM or embedding calls.
 ## Test plan
 
 **Unit** (`tests/unit/…`):
+
 - `core/test_accounts.py`: `tombstone_email` format; `verify_password(anything,
   TOMBSTONE_PASSWORD_HASH)` returns `False` and does not raise.
 - `services/test_publish_orphaned_documents.py`: argument rules (`--list` excludes ids,
@@ -288,6 +289,7 @@ None. No LLM or embedding calls.
 
 **Integration** (`tests/integration/…`, Postgres; the existing `client`, `user_factory`,
 `token_factory`, `document_factory` fixtures):
+
 - `api/routers/test_auth.py` (extend, keeping the existing deletion tests unchanged):
   - user **without** documents → `204`, row gone;
   - user **with** a private document → `204`; the row remains with `is_active=False`,

@@ -1,0 +1,8 @@
+# Shared by the markdownlint-cli2 pre-commit hook and the VS Code markdownlint extension.
+default: true
+
+# Line length: one paragraph or list item per line is fine (the extension's default too).
+MD013: false
+
+# Emphasis used instead of a heading: bold lead-ins between paragraphs are intentional.
+MD036: false

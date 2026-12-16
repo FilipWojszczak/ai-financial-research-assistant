@@ -124,6 +124,40 @@ async def test_upload_document_requires_year(
     mock_store.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("year", "error_type"),
+    [
+        (1899, "greater_than_equal"),
+        (2101, "less_than_equal"),
+        # Does not fit the INTEGER column either.
+        (99999999999, "less_than_equal"),
+    ],
+)
+async def test_upload_document_rejects_year_out_of_range(
+    client: AsyncClient,
+    user_factory: UserFactory,
+    token_factory: TokenFactory,
+    year: int,
+    error_type: str,
+):
+    user = await user_factory(email="bad_year@example.com")
+    token = token_factory(user)
+
+    with patch(_STORE_FILE, new_callable=AsyncMock) as mock_store:
+        response = await client.post(
+            "/documents/",
+            data={"company_ticker": "AAPL", "document_type": "10-K", "year": year},
+            files={"file": ("annual_report.pdf", _VALID_PDF, "application/pdf")},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"] == ["body", "year"]
+    assert error["type"] == error_type
+    mock_store.assert_not_awaited()
+
+
 async def test_upload_document_wrong_content_type(
     client: AsyncClient, user_factory: UserFactory, token_factory: TokenFactory
 ):

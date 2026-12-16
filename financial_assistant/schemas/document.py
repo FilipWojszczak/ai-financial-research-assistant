@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.document import DocumentStatus, DocumentType
@@ -12,7 +10,6 @@ class DocumentCreate(BaseModel):
     )
     document_type: DocumentType = Field(description="The type of the document")
     year: int = Field(
-        default_factory=lambda: datetime.now().year,
         description="The fiscal year the document covers (e.g. 2025 for a 10-K on "
         "fiscal 2025, even if it was published in 2026)",
     )

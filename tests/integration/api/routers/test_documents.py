@@ -81,6 +81,7 @@ async def test_upload_document_public(
             data={
                 "company_ticker": "MSFT",
                 "document_type": "10-Q",
+                "year": 2023,
                 "is_public": "true",
             },
             files={"file": ("quarterly.pdf", _VALID_PDF, "application/pdf")},
@@ -99,6 +100,28 @@ async def test_upload_document_public(
     assert event is not None
     assert event.published_at is None
     assert event.attempts == 0
+
+
+async def test_upload_document_requires_year(
+    client: AsyncClient, user_factory: UserFactory, token_factory: TokenFactory
+):
+    """The fiscal year is never guessed: it often differs from the upload year."""
+    user = await user_factory(email="no_year@example.com")
+    token = token_factory(user)
+
+    with patch(_STORE_FILE, new_callable=AsyncMock) as mock_store:
+        response = await client.post(
+            "/documents/",
+            data={"company_ticker": "AAPL", "document_type": "10-K"},
+            files={"file": ("annual_report.pdf", _VALID_PDF, "application/pdf")},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 422
+    error = response.json()["detail"][0]
+    assert error["loc"] == ["body", "year"]
+    assert error["type"] == "missing"
+    mock_store.assert_not_awaited()
 
 
 async def test_upload_document_wrong_content_type(
